@@ -1,7 +1,11 @@
 name: probe
 on: workflow_dispatch
 jobs:
-  t:
+  lin:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "linux runner OK" && uname -a
+  mac:
     runs-on: macos-14
     steps:
-      - run: echo hello && xcodebuild -version
+      - run: echo "macos runner OK" && sw_vers
