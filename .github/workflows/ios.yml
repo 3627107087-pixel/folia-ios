@@ -1,0 +1,65 @@
+name: build-folia-ipa
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write        # 需要写 Release
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 30
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 显示 Xcode 版本
+        run: xcodebuild -version
+
+      - name: 资源自检
+        run: |
+          set -e
+          test -f Folia-iOS/Folia/www/index.html        || { echo "::error::缺少 index.html"; exit 1; }
+          test -f Folia-iOS/Folia/www/ios-folia-shim.js || { echo "::error::缺少 iOS 适配层"; exit 1; }
+          test -f Folia-iOS/Folia.xcodeproj/project.pbxproj || { echo "::error::缺少工程文件"; exit 1; }
+          echo "资源齐全：www $(find Folia-iOS/Folia/www -type f | wc -l) 个文件"
+
+      - name: 编译并打包 IPA
+        run: |
+          chmod +x Folia-iOS/build.sh
+          bash Folia-iOS/build.sh
+
+      - name: 列出产物
+        run: ls -lh Folia-iOS/build/*.ipa
+
+      - name: 上传 artifact（手动下载用）
+        uses: actions/upload-artifact@v4
+        with:
+          name: folia-ipa
+          path: Folia-iOS/build/*.ipa
+          retention-days: 30
+
+      # 关键：发布到 Release，手机浏览器直接点链接就能下载，无需解压 artifact
+      - name: 发布到 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Folia iOS build ${{ github.run_number }}
+          body: |
+            自动构建的未签名 IPA，供 TrollStore 安装。
+
+            - 包名：`com.folia.ios`
+            - 最低系统：iOS 15.4
+            - 架构：arm64
+            - 适配层：已内置（频谱 / 播放状态 / 歌词 / 屏幕常亮）
+
+            安装：手机点下面文件下载 → 文件 App 打开 → 分享 → TrollStore → Install
+          files: Folia-iOS/build/*.ipa
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
